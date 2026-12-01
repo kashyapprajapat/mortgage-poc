@@ -1,1 +1,5 @@
 2026-12-01
+
+1. SonarQube
+2. Trivy
+3. Dependabot
