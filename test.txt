@@ -1,0 +1,4 @@
+CI pipeline test file.
+
+Pushed to verify that a push from the repository owner produces exactly one
+CI run in the Actions tab, and that Dependabot produces none.
