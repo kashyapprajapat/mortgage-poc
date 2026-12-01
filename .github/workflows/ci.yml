@@ -9,10 +9,6 @@ on:
   push:
     branches-ignore:
       - 'dependabot/**'
-  # Weekly security sweep, Sundays 06:00 UTC (11:30 IST), so the Security
-  # tab holds a fresh scan for Monday review. Runs against main.
-  schedule:
-    - cron: '0 6 * * 0'
   workflow_dispatch:
 
 jobs:
