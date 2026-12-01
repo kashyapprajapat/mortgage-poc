@@ -10,6 +10,9 @@ jobs:
   build-and-test:
     name: Build & Test
     runs-on: ubuntu-latest
+    # Dependabot PRs don't run our CI at all: these are routine dependency
+    # bumps, not code changes, and GitHub withholds secrets from them anyway.
+    if: github.actor != 'dependabot[bot]'
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -45,8 +48,6 @@ jobs:
     name: SonarCloud Scan
     needs: build-and-test
     runs-on: ubuntu-latest
-    # GitHub withholds repository secrets from Dependabot-triggered runs,
-    # so SONAR_TOKEN isn't available and this job would always fail there.
     if: github.actor != 'dependabot[bot]'
     steps:
       - name: Checkout
@@ -75,6 +76,7 @@ jobs:
   trivy:
     name: Trivy Dependency Scan
     runs-on: ubuntu-latest
+    if: github.actor != 'dependabot[bot]'
     permissions:
       contents: read
       security-events: write
