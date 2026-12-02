@@ -1,0 +1,18 @@
+# Time-bound security exceptions for the Trivy gate (SEC-012).
+#
+# Anything listed here is accepted risk: the gate will not fail on it until
+# expired_at passes, after which Trivy stops honouring the entry and the gate
+# fails again. That expiry is the point - it makes an exception revert by
+# default instead of quietly becoming permanent.
+#
+# Rules for adding an entry:
+#   1. It needs a reason in `statement`, not just an ID.
+#   2. It needs an `expired_at` date. Never omit it.
+#   3. It needs a matching row in SECURITY-EXCEPTIONS.md naming who approved it.
+#
+# This file is currently EMPTY, which means the gate accepts nothing. The gate
+# is therefore still report-only - see the "Security gate" step in ci.yml. To
+# switch the gate on, run the pipeline, copy the proposed baseline printed in
+# the run Summary into the list below, then set that step's exit-code to '1'.
+
+vulnerabilities: []
