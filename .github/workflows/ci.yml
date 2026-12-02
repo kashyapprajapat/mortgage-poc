@@ -105,18 +105,86 @@ jobs:
         with:
           sarif_file: 'trivy-results.sarif'
 
-      - name: Report critical/high vulnerabilities
-        # Currently report-only: the Angular 18.2.x line has known
-        # high-severity CVEs (fix requires a breaking upgrade to
-        # Angular 22.3.0+). Revisit exit-code: '1' once Angular is upgraded.
-        # Uses the same scanner scope as the SARIF step above so the
-        # counts here and in the Security tab stay comparable.
+      - name: Re-scan as JSON for reporting
+        # Report-only: the Angular 18.2.x line has known high-severity CVEs
+        # whose fix needs a breaking major upgrade. Revisit exit-code: '1'
+        # once Angular is upgraded. Same scanner scope as the SARIF step so
+        # this report and the Security tab stay comparable.
         uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
         with:
           scan-type: 'fs'
           scan-ref: '.'
           scanners: 'vuln,secret,misconfig'
-          format: 'table'
+          format: 'json'
+          output: 'trivy-report.json'
           severity: 'CRITICAL,HIGH'
           exit-code: '0'
           ignore-unfixed: true
+
+      - name: Publish vulnerability report
+        # Pure reporting: never fail the build if formatting breaks.
+        continue-on-error: true
+        run: |
+          REPORT=trivy-report.json
+
+          crit=$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity == "CRITICAL")] | length' "$REPORT")
+          high=$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity == "HIGH")] | length' "$REPORT")
+          secrets=$(jq '[.Results[]?.Secrets[]?] | length' "$REPORT")
+          misconfig=$(jq '[.Results[]?.Misconfigurations[]?] | length' "$REPORT")
+
+          {
+            printf '## Trivy security report\n\n'
+            printf 'Branch `%s` | commit `%s` | %s\n\n' \
+              "$GITHUB_REF_NAME" "${GITHUB_SHA:0:7}" "$(date -u '+%Y-%m-%d %H:%M UTC')"
+            printf '| Finding type | Count |\n'
+            printf '| --- | ---: |\n'
+            printf '| Critical vulnerabilities | %s |\n' "$crit"
+            printf '| High vulnerabilities | %s |\n' "$high"
+            printf '| Exposed secrets | %s |\n' "$secrets"
+            printf '| Misconfigurations | %s |\n' "$misconfig"
+            printf '\n'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$((crit + high))" -gt 0 ]; then
+            {
+              printf '### Affected packages\n\n'
+              printf '| Package | Installed | Severity | Advisory | Fixed in |\n'
+              printf '| --- | --- | --- | --- | --- |\n'
+              jq -r '
+                [.Results[]?.Vulnerabilities[]?]
+                | unique_by(.PkgName + .VulnerabilityID)
+                | sort_by(.Severity, .PkgName)
+                | .[]
+                | "| `" + .PkgName + "` | " + .InstalledVersion
+                  + " | " + .Severity
+                  + " | [" + .VulnerabilityID + "](" + (.PrimaryURL // "") + ")"
+                  + " | " + (if (.FixedVersion // "") == "" then "no fix yet" else .FixedVersion end)
+                  + " |"
+              ' "$REPORT"
+              printf '\nEvery finding is also listed under **Security** > **Code scanning**. '
+              printf 'The raw JSON is attached to this run as the `trivy-report` artifact.\n'
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            printf 'No critical or high findings.\n' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+          # Surface the worst findings as warning annotations on the run itself.
+          jq -r '
+            [.Results[]?.Vulnerabilities[]?]
+            | unique_by(.PkgName + .VulnerabilityID)
+            | sort_by(.Severity, .PkgName)
+            | .[:10]
+            | .[]
+            | "::warning title=" + .Severity + " " + .VulnerabilityID + "::"
+              + .PkgName + "@" + .InstalledVersion + " - " + (.Title // "Vulnerability")
+              + ". Fixed in: "
+              + (if (.FixedVersion // "") == "" then "no fix yet" else .FixedVersion end)
+          ' "$REPORT"
+
+      - name: Upload Trivy report artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-report
+          path: trivy-report.json
+          retention-days: 30
